@@ -11,7 +11,7 @@ from .config import load_config, resolve_path
 from .data import load_data, prepare_data
 from .fitting import report, run_mcmc, summarize
 from .model import tierras_transit_fit
-from .plotting import plot_chains, plot_corner, plot_data
+from .plotting import plot_chains, plot_corner, plot_data, plot_transit
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +69,10 @@ def run(config, *, plot_init=False, nsteps=None, progress=True, show=False):
     nburn = int(m["burn_frac"] * m["nsteps"])
     sampler = run_mcmc(fit, m["nwalkers"], m["nsteps"], m["seed"], progress)
     flat = sampler.get_chain(discard=nburn, flat=True)
+    lnp = sampler.get_log_prob(discard=nburn, flat=True)   # same ordering as `flat`
+    pl = cfg["plot"]
+    best = (flat[np.argmax(lnp)] if pl["baseline_from"] == "max_posterior"
+            else np.median(flat, axis=0))
     summary = summarize(flat, fit.free)
     report(sampler, fit, summary, m["nsteps"])
 
@@ -80,7 +84,9 @@ def run(config, *, plot_init=False, nsteps=None, progress=True, show=False):
 
     with open(outdir / f"{prefix}_summary.json", "w") as f:
         json.dump({"free_parameters": summary, "fixed_parameters": fit.fixed,
+                   "best_fit_used_for_detrending": dict(zip(fit.free, map(float, best))),
                    "x_offset": x_offset, "n_points": int(len(data["x"]))}, f, indent=2)
+
     np.savez(outdir / f"{prefix}_samples.npz", flat_samples=flat,
              chain=sampler.get_chain(), log_prob=sampler.get_log_prob(),
              names=np.array(fit.free), x_offset=x_offset)
@@ -91,6 +97,9 @@ def run(config, *, plot_init=False, nsteps=None, progress=True, show=False):
         "chains": plot_chains(sampler, fit.labels, nburn),
         "corner": plot_corner(flat, fit.labels, fit.truths()),
     }
+    if pl["detrended_plot"]:
+        figures["transit"] = plot_transit(data, fit, x_offset, ppb, best, flat,
+                                          n_samples=pl["detrended_samples"], ylim=ylim)
     if out["save_plots"]:
         for name, fig in figures.items():
             fig.savefig(outdir / f"{prefix}_{name}.png", dpi=dpi)

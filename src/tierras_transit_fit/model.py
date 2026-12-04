@@ -81,8 +81,7 @@ class tierras_transit_fit:
         return pos
 
     # -- model -----------------------------------------------------------
-    def model(self, theta):
-        p = self.full_params(theta)
+    def _set_transit_params(self, p):
         self.params.t0 = p["t0"] - self.x_offset
         self.params.per = p["per"]
         self.params.rp = p["rp"]
@@ -93,8 +92,18 @@ class tierras_transit_fit:
         if "u1" in p or "u2" in p:
             self.params.u = [p.get("u1", self._u0[0]), p.get("u2", self._u0[1])]
 
-        transit = self._bm.light_curve(self.params)
-        return transit * (p["m"] * (self.x - self.x_ref) + p["b"])
+    def transit(self, theta):
+        """Transit-only light curve (no baseline)."""
+        self._set_transit_params(self.full_params(theta))
+        return self._bm.light_curve(self.params)
+
+    def baseline(self, theta):
+        """Linear baseline m*(x - x_ref) + b."""
+        p = self.full_params(theta)
+        return p["m"] * (self.x - self.x_ref) + p["b"]
+
+    def model(self, theta):
+        return self.transit(theta) * self.baseline(theta) 
 
     # -- probabilities ---------------------------------------------------
     def log_prior(self, theta):

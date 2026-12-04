@@ -10,6 +10,58 @@ from .data import bin_data
 
 log = logging.getLogger(__name__)
 
+def plot_transit(data, fit, x_offset, ppb, best, samples, n_samples=100, ylim=None):
+    """Baseline-removed transit with posterior draws and residuals.
+
+    The data are divided by the baseline evaluated at `best`. Each posterior
+    draw is shown as its transit-only curve (its own baseline is not applied).
+    Time is in hours from the best-fit mid-transit time.
+    """
+    x = data["x"]
+    base = fit.baseline(best)
+    y = data["y"] / base
+    yerr = data["y_err"] / base
+    best_transit = fit.transit(best)
+    resid = y - best_transit
+
+    t_mid = fit.full_params(best)["t0"] - x_offset
+    hrs = (x - t_mid) * 24.0
+
+    det = {"x": hrs, "y": y, "y_err": yerr}
+    bx, by, bye = bin_data(det, ppb)
+    bx_r, by_r, bye_r = bin_data({"x": hrs, "y": resid, "y_err": yerr}, ppb)
+
+    fig, (ax0, ax1) = plt.subplots(2, 1, figsize=(10, 7), sharex=True,
+                                   gridspec_kw={"height_ratios": [3, 1]})
+    ax0.plot(hrs, y, ".", color="#b0b0b0", label="baseline-removed data")
+    ax0.errorbar(bx, by, bye, marker="o", color="k", ls="", zorder=3,
+                 label=f"{ppb} points per bin")
+
+    rng = np.random.default_rng()
+    for ind in rng.integers(len(samples), size=n_samples):
+        ax0.plot(hrs, fit.transit(samples[ind]), color="m", alpha=0.1)
+    ax0.plot(hrs, best_transit, color="C1", lw=1.5, zorder=4, label="best fit")
+
+    ax0.set_ylabel("Normalized Flux (baseline removed)", fontsize=14)
+    ax0.legend()
+    if ylim is None:
+        lo, hi = np.percentile(y, [0.5, 99.5])
+        pad = 0.2 * (hi - lo)
+        ylim = (lo - pad, hi + pad)
+    ax0.set_ylim(*ylim)
+
+    ax1.plot(hrs, resid, ".", color="#b0b0b0")
+    ax1.errorbar(bx_r, by_r, bye_r, marker="o", color="k", ls="", zorder=3)
+    ax1.axhline(0, color="C1")
+    ax1.set_ylabel("Residual", fontsize=14)
+    ax1.set_xlabel("Hours from mid-transit", fontsize=14)
+    ax1.set_xlim(hrs[0], hrs[-1])
+
+    for a in (ax0, ax1):
+        a.tick_params(labelsize=12)
+        a.grid(alpha=0.5)
+    fig.tight_layout()
+    return fig
 
 def plot_data(data, fit, x_offset, ppb, data_figsize, ylim=None, samples=None, theta_init=None):
     data_figsize = literal_eval(data_figsize)

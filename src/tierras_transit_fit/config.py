@@ -32,7 +32,7 @@ DEFAULTS = {
     "selection": {"alc_min": 0.5, "sigma_clip": {"low": 4.0, "high": 4.0}},
     "model": {"ecc": 0.0, "w": 90.0, "limb_dark": "quadratic", "u": [0.1, 0.3]},
     "mcmc": {"nwalkers": 32, "nsteps": 2000, "burn_frac": 0.1, "seed": None},
-    "plot": {"points_per_bin": 64, "ylim": None, "dpi": 300, "data_figsize":(8,10)},
+    "plot": {"points_per_bin": 64, "ylim": None, "dpi": 300, "data_figsize":(8,10), "detrended_plot": True, "detrended_samples": 100, "baseline_from": "max_posterior"},
 }
 
 
@@ -132,3 +132,6 @@ def validate(cfg):
     nw = cfg["mcmc"]["nwalkers"]
     if nw < 2 * n_free or nw % 2:
         raise ConfigError(f"mcmc.nwalkers must be even and >= 2 x (free params = {n_free}).")
+    
+    if cfg["plot"]["baseline_from"] not in ("max_posterior", "median"):
+        raise ConfigError("plot.baseline_from must be 'max_posterior' or 'median'.")
